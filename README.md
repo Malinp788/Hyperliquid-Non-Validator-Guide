@@ -1,5 +1,5 @@
 <p>
-  <img src="assets/header.svg" alt="Hyperliquid, запуск non-validator ноды в testnet" width="100%">
+  <a href="https://github.com/Malinp788"><img src="assets/header.svg" alt="Hyperliquid, запуск non-validator ноды в testnet" width="100%"></a>
 </p>
 
 # Hyperliquid Non-Validator Node: пошаговое руководство
