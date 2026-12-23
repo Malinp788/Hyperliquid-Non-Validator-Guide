@@ -1,27 +1,31 @@
-# Hyperliquid-Non-Validator-Guide (редактируется)
-## 🌿 Hyperliquid Node — пошаговое руководство 🌿
-## 👩‍💻 Этот гайд поможет развернуть Hyperliquid Testnet на Ubuntu 24.04 LTS.
----
-### 📗 Содержание 🌱
+# Hyperliquid Non-Validator Node: пошаговое руководство
 
-1. [🌟 Требования](#требования)
-2. [🛠 Подготовка сервера](#подготовка-сервера)
-3. [📥 Установка HL-Visor](#установка-hl-visor)
-4. [⚙ Создание конфигурации](#создание-конфигурации)
-5. [▶ Запуск ноды вручную](#запуск-ноды-вручную)
-6. [⚡ Запуск через systemd](#запуск-через-systemd)
-7. [📊 Мониторинг и логирование](#мониторинг-и-логирование)
-8. [⚠ Часто встречающиеся ошибки](#часто-встречающиеся-ошибки)
-9. [💡 Полезные команды](#полезные-команды)
+Гайд поможет развернуть ноду Hyperliquid Testnet на Ubuntu 24.04 LTS. Команды сверены с [официальной документацией](https://github.com/hyperliquid-dex/node).
+
+## Содержание
+
+1. [Требования](#требования)
+2. [Подготовка сервера](#подготовка-сервера)
+3. [Создание конфигурации](#создание-конфигурации)
+4. [Установка hl-visor](#установка-hl-visor)
+5. [Запуск через systemd](#запуск-через-systemd)
+6. [Запуск вручную](#запуск-вручную)
+7. [Мониторинг и логи](#мониторинг-и-логи)
+8. [Место на диске](#место-на-диске)
+9. [Частые ошибки](#частые-ошибки)
+10. [Режим валидатора](#режим-валидатора)
+
 ---
 
-### 🌟 Требования
-* Ubuntu 24.04 LTS (или Ubuntu 22.04 с обновлением до 24.04) 🍀
-* Минимум 4 CPU, 8 GB RAM, 500 GB свободного диска 💾
-* Постоянное подключение к интернету с открытыми портами **4001-4002** 🌐
-* Пользователь `root` для упрощения установки 🧠
+## Требования
+* Ubuntu 24.04 LTS, другие версии официально не поддерживаются
+* 16 vCPU, 128 GB RAM, 500 GB SSD (официальная рекомендация для non-validator)
+* Открытые порты **4001 и 4002**
+* В гайде все команды выполняются от пользователя `root`
+
 ---
-### 🛠 Подготовка сервера
+
+## Подготовка сервера
 1. Обновляем систему:
 ```bash
 sudo apt update && sudo apt upgrade -y
@@ -31,24 +35,29 @@ sudo apt install curl wget gnupg lsb-release zstd unzip python3 python3-pip -y
 ```bash
 lsb_release -a
 ```
-#### Если нужно обновить версию Ubuntu 22.04 до 24.04, можно выполнить принудительный переход через смену репозиториев (надёжно)
-Перед обновлением в файле /etc/update-manager/release-upgrades установить Prompt=normal
-💡 Рекомендация перед апгрейдом сделать резерв:
+### Обновление Ubuntu 22.04 до 24.04 (если нужно)
+Перед обновлением в файле `/etc/update-manager/release-upgrades` установить `Prompt=normal`.
+
+Перед обновлением сделай резервную копию:
 ```bash
 sudo tar czf /root/backup-etc-$(date +%F).tar.gz /etc
 ```
-Если это Proxmox VM — просто создай snapshot средствами Proxmox. После обновления можно будет удалить backup
-####⚠️ Выполняй только если это чистая Ubuntu 22.04, не кастомизированная. 
+Если это Proxmox VM, достаточно создать snapshot средствами Proxmox. После обновления резервную копию можно удалить.
+
+> ⚠️ Выполняй это только на чистой Ubuntu 22.04 без сторонних репозиториев.
+
 ```bash
 sudo sed -i 's/jammy/noble/g' /etc/apt/sources.list
 sudo apt update
 sudo apt full-upgrade -y
 ```
-#### Во время установки нужно будет ответить на несколько вопросов системы:
+### Вопросы во время установки
+Во время установки нужно будет ответить на несколько вопросов системы:
 1. Restart services during package upgrades without asking? (разрешить ли автоматически перезапускать службы (service), если во время обновления затронуты системные библиотеки (libc, libssl, libpam и т. д.), рекомендуется ответить "Y".
 2. Crontab (Y/I/N/O/D/Z) [default=N] ? если у вас были назначены задания в crontab, то отвечаем "N".
 3. What do you want to do about modified configuration file sshd_config? Если ты не менял sshd_config локально, безопасно выбрать "Install the package maintainer's version".
-#### После установки ядра и пакетов:
+
+После установки ядра и пакетов перезагрузи сервер:
 ```bash
 sudo reboot
 ```
@@ -61,50 +70,46 @@ lsb_release -a
  - Description:    Ubuntu 24.04.3 LTS
  - Release:        24.04
  - Codename:       noble
+
 ---
-### 📥 Установка HL-Visor 💚
-1. Импорт публичного ключа Hyperliquid (этот ключ нужен только для проверки целостности и подлинности бинарника):
+
+## Создание конфигурации
+Файл `visor.json` должен лежать в домашней папке, рядом с `hl-visor`:
 ```bash
+echo '{"chain": "Testnet"}' > ~/visor.json
+```
+---
+
+## Установка hl-visor
+1. Импорт публичного ключа Hyperliquid. Он нужен и для проверки `hl-visor`, и для того, чтобы `hl-visor` сам проверял `hl-node`:
+```bash
+cd ~
 curl -O https://raw.githubusercontent.com/hyperliquid-dex/node/main/pub_key.asc
 gpg --import pub_key.asc
 ```
-2. Установка бинарника hl-visor и проверка подписи:
+2. Загрузка `hl-visor` и проверка подписи:
 ```bash
-curl -L https://binaries.hyperliquid-testnet.xyz/Testnet/hl-visor -o hl-visor
-curl -L https://binaries.hyperliquid-testnet.xyz/Testnet/hl-visor.asc -o hl-visor.asc
-gpg --verify hl-visor.asc hl-visor
+curl -L https://binaries.hyperliquid-testnet.xyz/Testnet/hl-visor -o ~/hl-visor
+curl -L https://binaries.hyperliquid-testnet.xyz/Testnet/hl-visor.asc -o ~/hl-visor.asc
+gpg --verify ~/hl-visor.asc ~/hl-visor
 ```
-Если Если вывод похож на что-то подобное, то бинарник готов к использованию.
-```bash
-- gpg: Signature made Mon Nov 3 07:20:06 2025 UTC gpg: using EDDSA key CF2C2EA3DC3E8F042A55FB6503254A9349F1820B
-- gpg: Good signature from "Hyperliquid <notices@hyperfoundation.org>" [unknown]
-- gpg: WARNING: This key is not certified with a trusted signature!
-- gpg: There is no indication that the signature belongs to the owner.
-- Primary key fingerprint: CF2C 2EA3 DC3E 8F04 2A55 FB65 0325 4A93 49F1 820B"
-```
-3. Делаем его исполняемым и проверяем версию:
-```bash
-chmod a+x /root/hl-visor
-```
-```bash
-/root/hl-visor --version
-```
-Если ответ "hyperliquid-visor 691d819be5d5e2b0f912023f992ad392b808c1e9|2025-11-03 15:06:27 +0800|uncommitted=false" значит hl-visor стал исполняемым.🎉
-После удаляем лишнее:
-```bash
-rm hl-visor.asc pub_key.asc
-```
----
-### ⚙ Создание конфигурации
-1. Создаём папку и конфиг:
-```bash
-mkdir -p ~/hl
-echo '{"chain": "Testnet"}' > ~/hl/visor.json
-```
----
-### ⚡ Запуск через systemd 🌱
+В выводе должна быть строка `Good signature from "Hyperliquid <notices@hyperfoundation.org>"`. Предупреждение `This key is not certified with a trusted signature` допустимо.
 
-1. Создаём файл `/etc/systemd/system/hl-visor.service`:
+3. Сделать файл исполняемым и проверить версию:
+```bash
+chmod a+x ~/hl-visor
+~/hl-visor --version
+```
+4. Удалить лишнее:
+```bash
+rm ~/hl-visor.asc ~/pub_key.asc
+```
+> `hl-node` отдельно ставить не нужно: `hl-visor` сам скачивает его, проверяет подпись и запускает.
+
+---
+
+## Запуск через systemd
+1. Создать файл `/etc/systemd/system/hl-visor.service`:
 ```bash
 sudo tee /etc/systemd/system/hl-visor.service > /dev/null <<EOF
 [Unit]
@@ -113,8 +118,10 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/root/hl
-ExecStart=/root/hl-node run-non-validator --serve-evm-rpc --serve-info --replica-cmds-style actions
+User=root
+WorkingDirectory=/root
+Environment=HOME=/root
+ExecStart=/root/hl-visor run-non-validator --serve-eth-rpc --serve-info --replica-cmds-style recent-actions
 Restart=always
 RestartSec=10
 StandardOutput=journal
@@ -124,96 +131,75 @@ StandardError=journal
 WantedBy=multi-user.target
 EOF
 ```
-#### 💡 Комментарий к флагам:
+2. Включить и запустить сервис:
 ```bash
---write-trades — сохраняет сделки
---write-order-statuses — статус ордеров
---write-fills — заполнения (fill events)
---serve-evm-rpc — включает RPC-интерфейс (например, для внешних запросов)
---serve-info — запускает информационный API
---replica-cmds-style actions — обязательный параметр, без него не запустится
+sudo systemctl daemon-reload
+sudo systemctl enable --now hl-visor.service
+sudo systemctl status hl-visor -l
 ```
-2. Перезагружаем systemd и запускаем сервис:
+
+### Флаги
+
+| Флаг | Что делает |
+|:--|:--|
+| `--serve-eth-rpc` | EVM RPC на `http://localhost:3001/evm` |
+| `--serve-info` | info API на `http://localhost:3001/info` |
+| `--replica-cmds-style` | что писать в `replica_cmds`: `actions` (по умолчанию), `actions-and-responses` или `recent-actions` (только два последних файла) |
+| `--write-trades` | записывает сделки |
+| `--write-fills` | записывает исполнения, заменяет `--write-trades` |
+| `--write-order-statuses` | записывает статусы ордеров, данных может быть очень много |
+
+---
+
+## Запуск вручную
+Сначала останови сервис, чтобы не запустить две копии ноды:
 ```bash
-systemctl daemon-reload
-systemctl enable --now hl-visor.service
-systemctl status hl-visor -l
+sudo systemctl stop hl-visor
+~/hl-visor run-non-validator --serve-eth-rpc --serve-info
 ```
 ---
-### ▶ Запуск ноды вручную 😘 (по необходимости)
-```bash
-cd ~
-./hl-visor run-non-validator --write-trades --write-order-statuses --serve-evm-rpc
-```
-### ✅ Установка AWS CLI (для работы со снепшотами)
-1. Скачиваем и распаковываем дистрибутив
-```bash
-curl "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
-unzip awscliv2.zip
-```
-2. Устанавливаем и проверяем версию:
-```bash
-sudo ./aws/install
-aws --version
-```
-Ожидаемый вывод:
-- aws-cli/2.31.27 Python/3.13.9 Linux/5.15.158-2-pve exe/x86_64.ubuntu.24
-Удаляем лишнее:
-```bash
-rm -f /root/awscliv2.zip
-```
----
-### 🌐 Validator (дополнительно)
-Если вы планируете запускать Validator, выполните следующие шаги:
-Настройте validator_config.json и добавьте свои ключи и запустите ноду в режиме валидатора:
-1. 1️⃣ Генерация ключа для валидатора
-```bash
-./hl-visor generate-keys
-```
-Это создаёт пару ключей:
-Приватный — хранится у тебя и никому не показывай
-Публичный — используется в сети, чтобы тебя идентифицировать как валидатора
-Обычно файлы сохраняются в:
-~/hl/keys/validator_priv.key
-~/hl/keys/validator_pub.key
-💡 Совет: ключ валидатора — как банковский пароль для сети. Никому его не показывай, и резервную копию держи в безопасном месте.
-2. Запуск в валидаторском режиме (вручную, чтобы не путать systemd).
-```bash
-cd /root/hl
-./hl-visor run-validator \
-  --config /root/hl/non_validator_config.json \
-  --visor /root/hl/visor.json \
-  --gossip /root/hl/override_gossip_config.json
-```
----
-##  📊 Мониторинг и логирование 🌱
-1. Просмотр логов в реальном времени:
+
+## Мониторинг и логи
+Логи в реальном времени:
 ```bash
 journalctl -u hl-visor -f
 ```
-2. Проверка подключённых peers:
+Строки `applied block X` означают, что нода получает свежие блоки.
+
+Последний блок через EVM RPC:
 ```bash
-journalctl -u hl-visor | grep "connected to abci stream from" | awk '{print $NF}' | sort | uniq | wc -l
+curl -X POST --header 'Content-Type: application/json' \
+  --data '{"jsonrpc":"2.0","method":"eth_getBlockByNumber","params":["latest",false],"id":1}' \
+  http://localhost:3001/evm
 ```
-3. Файл `visor_abci_state.json` создаётся автоматически после синхронизации 🌱
----
-## ❌ Частые ошибки и их исправление
-* `missing file: visor_abci_state.json` — **норма на старте** 🍃
-* `early eof` / `no quorum app hash` — нода ещё **не синхронизировалась**
-* `Failed to determine user credentials` — убедитесь, что в systemd указано `User=root` 🧠
-* * Первая синхронизация может занять **30–60 минут** ⏳
----
-## 💡 Полезные команды 😘
+Количество peers, к которым подключалась нода:
 ```bash
-1. Количество активных peers
-journalctl -u hl-visor | grep "connected to abci stream from" | awk '{print $NF}' | sort | uniq | wc -l
+journalctl -u hl-visor | grep "connected to abci stream from" | awk '{print $NF}' | sort -u | wc -l
 ```
-2. Управление сервисом hl-visor (запуск, остановка, перезапуск, статус и логи)
-```bash 
-systemctl restart hl-visor
-systemctl stop hl-visor
-systemctl status hl-visor -l
-journalctl -u hl-visor -f
+Управление сервисом:
+```bash
+sudo systemctl restart hl-visor
+sudo systemctl stop hl-visor
+sudo systemctl status hl-visor -l
 ```
 ---
-> 😘 Пусть ваша нода всегда будет синхронизирована, а сеть — стабильной! ✨
+
+## Место на диске
+По официальным данным, с настройками по умолчанию нода пишет около 100 GB в день в `~/hl/data`. Следи за размером папки и удаляй или архивируй старые файлы:
+```bash
+du -sh ~/hl/data/*
+```
+---
+
+## Частые ошибки
+* `missing file: visor_abci_state.json`: нормально при первом запуске, файл появится после синхронизации
+* `early eof` или `no quorum app hash`: нода ещё не синхронизировалась
+* `Failed to determine user credentials`: проверь, что в systemd указано `User=root`
+* Нода не запускается: посмотри логи дочернего процесса в `~/hl/data/visor_child_stderr/`
+
+---
+
+## Режим валидатора
+Для валидатора требования выше: 32 vCPU, 128 GB RAM и 1 TB SSD. Нужны два кошелька (валидатор и подписант), регистрация в сети и открытые порты 4000-4010. Порядок действий описан в официальном разделе [Running a Validating Node](https://github.com/hyperliquid-dex/node#running-a-validating-node).
+
+> Никому не показывай приватные ключи и храни резервную копию в безопасном месте.
