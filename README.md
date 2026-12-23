@@ -1,3 +1,7 @@
+<p>
+  <img src="assets/header.svg" alt="Hyperliquid, запуск non-validator ноды в testnet" width="100%">
+</p>
+
 # Hyperliquid Non-Validator Node: пошаговое руководство
 
 Гайд поможет развернуть ноду Hyperliquid Testnet на Ubuntu 24.04 LTS. Команды сверены с [официальной документацией](https://github.com/hyperliquid-dex/node).
@@ -203,3 +207,7 @@ du -sh ~/hl/data/*
 Для валидатора требования выше: 32 vCPU, 128 GB RAM и 1 TB SSD. Нужны два кошелька (валидатор и подписант), регистрация в сети и открытые порты 4000-4010. Порядок действий описан в официальном разделе [Running a Validating Node](https://github.com/hyperliquid-dex/node#running-a-validating-node).
 
 > Никому не показывай приватные ключи и храни резервную копию в безопасном месте.
+
+---
+
+Другие гайды и мои валидаторы: [профиль Monika](https://github.com/Malinp788)
